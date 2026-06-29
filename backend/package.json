@@ -1,0 +1,33 @@
+{
+  "name": "js-pecas-backend",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/main/server.js",
+  "scripts": {
+    "dev": "node --watch src/main/server.js",
+    "start": "node src/main/server.js",
+    "start:docker": "node scripts/start-with-db.js",
+    "test": "jest --runInBand --testPathIgnorePatterns=test/integration",
+    "test:integration:prepare": "node test/integration/setup-db.js",
+    "test:integration": "npm run test:integration:prepare && jest --runInBand --testPathPatterns=test/integration",
+    "setup": "npm run prisma:generate && npm run prisma:seed",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev --name init",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:push": "prisma db push",
+    "prisma:seed": "node prisma/seed.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "morgan": "^1.10.0",
+    "my-project": "file:..",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "jest": "^30.2.0",
+    "prisma": "^5.22.0"
+  }
+}

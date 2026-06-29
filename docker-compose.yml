@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tgcoreops-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-tgcoreops}
+      POSTGRES_USER: ${POSTGRES_USER:-tgcoreops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tgcoreops123}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tgcoreops} -d ${POSTGRES_DB:-tgcoreops}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: tgcoreops-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tgcoreops}:${POSTGRES_PASSWORD:-tgcoreops123}@postgres:5432/${POSTGRES_DB:-tgcoreops}?schema=public
+      PRISMA_BOOTSTRAP_RETRIES: ${PRISMA_BOOTSTRAP_RETRIES:-20}
+      PRISMA_BOOTSTRAP_DELAY_MS: ${PRISMA_BOOTSTRAP_DELAY_MS:-3000}
+      PRISMA_RUN_SEED: ${PRISMA_RUN_SEED:-false}
+      EXTERNAL_API_SECRET: ${EXTERNAL_API_SECRET:-change_me_external_api_secret}
+      EXTERNAL_API_TOKEN_DAYS: ${EXTERNAL_API_TOKEN_DAYS:-365}
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+    volumes:
+      - avatars_data:/app/backend/uploads/avatars
+      - task_inputs_data:/app/backend/uploads/task-inputs
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-}
+    container_name: tgcoreops-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+
+volumes:
+  postgres_data:
+  avatars_data:
+  task_inputs_data:

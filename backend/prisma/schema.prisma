@@ -1,0 +1,412 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// NÚCLEO (auth / notificações / integrações)
+// ============================================================================
+model User {
+  id        String   @id
+  name      String
+  email     String   @unique
+  password  String
+  avatar    String?
+  role      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  notifications Notification[]
+}
+
+model Notification {
+  id          String    @id
+  userId      String
+  type        String
+  title       String
+  description String
+  href        String?
+  isRead      Boolean   @default(false)
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+}
+
+model IntegrationConfig {
+  provider  String   @id
+  apiKey    String?
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================================
+// DOMÍNIO JS PEÇAS (alinhado às telas)
+// ============================================================================
+
+model Store {
+  id            String   @id
+  name          String
+  city          String
+  uf            String
+  region        String
+  manager       String
+  sellersCount  Int      @default(0)
+  revenueMonth  Float    @default(0)
+  goalMonth     Float    @default(0)
+  attainmentPct Float    @default(0)
+  nps           Int      @default(0)
+  leadsReceived Int      @default(0)
+  leadsAttended Int      @default(0)
+  mapX          Float    @default(0)
+  mapY          Float    @default(0)
+  performance   String   @default("meta") // acima | meta | abaixo
+  history12Json String   @default("[]")   // [{month,revenue}]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Seller {
+  id                String   @id
+  name              String
+  initials          String
+  storeId           String
+  storeName         String
+  uf                String
+  avgScore          Int      @default(0)
+  activeLeads       Int      @default(0)
+  openQuotes        Int      @default(0)
+  salesClosedMonth  Int      @default(0)
+  salesRevenueMonth Float    @default(0)
+  goalMonth         Float    @default(0)
+  attainmentPct     Float    @default(0)
+  conversionRate    Float    @default(0)
+  avgResponseMin    Int      @default(0)
+  clientNps         Int      @default(0)
+  ticketMedio       Float    @default(0)
+  leadsReceived     Int      @default(0)
+  leadsAttended     Int      @default(0)
+  hotLeadNoResponse Boolean  @default(false)
+  history12Json     String   @default("[]") // [{month,sales,revenue}]
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([storeId])
+}
+
+model Client {
+  id                    String   @id
+  name                  String
+  company               String
+  cnpj                  String
+  fleetType             String
+  fleetLabel            String
+  uf                    String
+  city                  String
+  storeId               String
+  storeName             String
+  sellerId              String
+  sellerName            String
+  whatsapp              String
+  email                 String
+  lastPurchase          String // ISO yyyy-mm-dd
+  daysSinceLastPurchase Int      @default(0)
+  totalPurchased        Float    @default(0)
+  score                 Int      @default(0)
+  status                String   @default("ativo") // ativo | inativo | reengajando | novo
+  tier                  String   @default("frio")  // quente | morno | frio
+  scoreReason           String   @default("")
+  lastContactHours      Int      @default(0)
+  nurtureStage          Int      @default(1)
+  sbComportamento       Int      @default(0)
+  sbHistorico           Int      @default(0)
+  sbFrota               Int      @default(0)
+  sbTempoResposta       Int      @default(0)
+  openQuotesCount       Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  vehicles   Vehicle[]
+  purchases  Purchase[]
+  npsEntries NpsEntry[]
+  timeline   TimelineEntry[]
+
+  @@index([status])
+  @@index([tier])
+  @@index([storeId])
+  @@index([sellerId])
+}
+
+model Vehicle {
+  id              String @id
+  clientId        String
+  plate           String
+  model           String
+  year            Int
+  type            String
+  km              Int
+  nextMaintenance String // ISO date
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model Purchase {
+  id         String @id
+  clientId   String
+  date       String // ISO date
+  itemsJson  String @default("[]") // string[]
+  value      Float  @default(0)
+  storeName  String
+  sellerName String
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model NpsEntry {
+  id       String @id
+  clientId String
+  date     String
+  score    Int
+  comment  String
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model TimelineEntry {
+  id       String @id
+  clientId String
+  date     String
+  type     String // compra | contato | orcamento | mensagem | nps
+  label    String
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+}
+
+model Quote {
+  id                String   @id
+  clientId          String
+  clientName        String
+  company           String
+  total             Float    @default(0)
+  createdAt         String // ISO date
+  abandonedHours    Int      @default(0)
+  reason            String // preco | duvida_tecnica | sem_resposta | estoque
+  reasonLabel       String
+  status            String   @default("aberto") // aberto | abandonado | follow_up | recuperado | perdido
+  sellerName        String
+  storeName         String
+  recommendedAction String   @default("")
+  updatedAt         DateTime @updatedAt
+
+  items           QuoteItem[]
+  contactAttempts ContactAttempt[]
+
+  @@index([status])
+  @@index([clientId])
+}
+
+model QuoteItem {
+  id      String @id
+  quoteId String
+  name    String
+  qty     Int    @default(1)
+  price   Float  @default(0)
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId])
+}
+
+model ContactAttempt {
+  id      String @id
+  quoteId String
+  date    String
+  channel String
+  note    String
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId])
+}
+
+model CrossSellOp {
+  id                  String   @id
+  clientId            String
+  clientName          String
+  company             String
+  vehicle             String
+  lastRelatedPurchase String
+  recommendedProduct  String
+  category            String
+  reason              String
+  estimatedValue      Float    @default(0)
+  status              String   @default("identificada") // identificada | abordagem | convertida | descartada
+  sellerName          String
+  storeName           String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([status])
+  @@index([clientId])
+}
+
+model ReengGroup {
+  key                     String @id // A | B | C
+  label                   String
+  range                   String
+  activeMessage           String
+  messagePreview          String
+  responseRateByStageJson String @default("[]")
+
+  entries ReengEntry[]
+}
+
+model ReengEntry {
+  id             String @id
+  groupKey       String
+  name           String
+  company        String
+  lastPurchase   String
+  totalPurchased Float  @default(0)
+  stage          Int    @default(1)
+  status         String @default("nao_respondeu") // respondeu | nao_respondeu | reativou | perdido
+
+  group ReengGroup @relation(fields: [groupKey], references: [key], onDelete: Cascade)
+
+  @@index([groupKey])
+}
+
+model Campaign {
+  id              String   @id
+  name            String
+  segment         String
+  channel         String // whatsapp | email | ambos
+  sendDate        String
+  status          String   @default("rascunho") // rascunho | agendada | em_andamento | concluida
+  metricSent      Int      @default(0)
+  metricOpened    Int      @default(0)
+  metricResponded Int      @default(0)
+  metricConverted Int      @default(0)
+  metricRevenue   Float    @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model CampaignTemplate {
+  id   String @id
+  name String
+  type String
+  body String
+}
+
+model NpsResponse {
+  id           String @id
+  clientName   String
+  storeName    String
+  sellerName   String
+  score        Int
+  comment      String
+  date         String
+  category     String
+  actionStatus String @default("pendente") // pendente | tomou_acao
+
+  @@index([actionStatus])
+}
+
+model Referral {
+  id        String @id
+  referrer  String
+  referred  String
+  storeName String
+  status    String @default("negociacao") // negociacao | fechou | perdido
+  saleValue Float  @default(0)
+  benefit   String @default("—")
+  date      String
+
+  @@index([status])
+}
+
+model Part {
+  id               String   @id // code (JS-xxxxx)
+  description      String
+  category         String
+  totalStock       Int      @default(0)
+  min              Int      @default(0)
+  lastSales30d     Int      @default(0)
+  status           String   @default("ok") // ok | baixo | zerado | encalhado
+  salesHistoryJson String   @default("[]") // [{month,qty}]
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  stocks PartStock[]
+
+  @@index([status])
+  @@index([category])
+}
+
+model PartStock {
+  id        String @id
+  partCode  String
+  storeName String
+  uf        String
+  qty       Int    @default(0)
+
+  part Part @relation(fields: [partCode], references: [id], onDelete: Cascade)
+
+  @@index([partCode])
+}
+
+model Conversation {
+  id             String   @id
+  clientId       String
+  clientName     String
+  company        String
+  initials       String
+  lastMessage    String
+  waitingMinutes Int      @default(0)
+  channel        String   @default("whatsapp") // whatsapp | email | chat
+  status         String   @default("aguardando_ia") // aguardando_ia | aguardando_humano | resolvido
+  score          Int      @default(0)
+  sellerName     String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  messages Message[]
+
+  @@index([status])
+}
+
+model Message {
+  id             String @id
+  conversationId String
+  fromRole       String // cliente | ia | vendedor
+  text           String
+  time           String
+  ord            Int    @default(0)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
+
+// Agregados de apresentação (séries do dashboard, totais/funil de reengajamento, calendário)
+model Meta {
+  key       String   @id
+  valueJson String
+  updatedAt DateTime @updatedAt
+}
